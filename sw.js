@@ -1,5 +1,5 @@
 const SCOPE=self.registration.scope;
-const CACHE='dbe-237:'+SCOPE;
+const CACHE='dbe-237-lab-r2:'+SCOPE;
 const LOCAL=['./','./index.html','./persistence.js','./engine_worker.js','./engine_bundle.json','./manifest.webmanifest','./sw.js'];
 const BASE='https://cdn.jsdelivr.net/pyodide/v0.27.7/full/';
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(LOCAL))));
