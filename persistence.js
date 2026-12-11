@@ -40,7 +40,7 @@ async function readSlots() {
  return decodeStoredSlots(stored);
 }
 
-async function writeSlots(slots) {
+async function writeSlots(slots,exhibits) {
  // Complete asynchronous encoding before opening the transaction, which commits when idle.
  const stored = await encodeStoredSlots(slots);
  const db = await database;
@@ -49,8 +49,33 @@ async function writeSlots(slots) {
   transaction.oncomplete = resolve;
   transaction.onabort = transaction.onerror = () => reject(transaction.error || Error('保存失敗'));
   transaction.objectStore('saves').put(stored, 'slots');
+  if(exhibits!==undefined)transaction.objectStore('saves').put(exhibits,'exhibits-v1');
  });
 }
-async function durableAction(d){const t0=performance.now();const before=await readSlots();const t1=performance.now();try{const v=await request(d);const t2=performance.now();const snapshot=await request({op:'snapshot'});const t3=performance.now();await writeSlots(snapshot);const t4=performance.now();window.lastPerformance={operation:d.op,days:d.days,read:t1-t0,engineRoundTrip:t2-t1,snapshotRoundTrip:t3-t2,write:t4-t3,total:t4-t0};return v}catch(e){try{await request({op:'restore',slots:before})}catch(recovery){window.recoveryRequired=true;stopWorker(recovery);throw Error('復旧失敗。保存済みデータを守るため操作を停止しました。ページを再読み込みしてください。')}throw e}}
-async function exportBackup(){const slots=await readSlots();const url=URL.createObjectURL(new Blob([JSON.stringify({format:'DBE-slots-1',slots})],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='DBE-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-async function importBackup(file){const data=JSON.parse(await file.text());if(data.format!=='DBE-slots-1')throw Error('非対応のバックアップ');return durableAction({op:'restore',slots:data.slots})}
+async function durableAction(d,exhibits){const t0=performance.now();const before=await readSlots();const t1=performance.now();try{const {view:v,slots:snapshot}=await request(d,true);const t3=performance.now();await writeSlots(snapshot,exhibits);const t4=performance.now();window.lastPerformance={operation:d.op,days:d.days,read:t1-t0,engineRoundTrip:t3-t1,snapshotBundled:true,write:t4-t3,total:t4-t0};return v}catch(e){try{await request({op:'restore',slots:before})}catch(recovery){window.recoveryRequired=true;stopWorker(recovery);throw Error('復旧失敗。保存済みデータを守るため操作を停止しました。ページを再読み込みしてください。')}throw e}}
+async function exportBackup(){const slots=await readSlots();const exhibits=await readExhibits();const url=URL.createObjectURL(new Blob([JSON.stringify({format:'DBE-slots-2',slots,exhibits})],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='DBE-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+async function importBackup(file){const data=JSON.parse(await file.text());if(!['DBE-slots-1','DBE-slots-2'].includes(data.format))throw Error('非対応のバックアップ');if(data.format==='DBE-slots-2'&&(!Array.isArray(data.exhibits)||data.exhibits.some(x=>!x||typeof x.key!=='string'||typeof x.name!=='string'||!Array.isArray(x.achievements)||!Array.isArray(x.moments))||new Set(data.exhibits.map(x=>x.key)).size!==data.exhibits.length))throw Error('展示データが不正です');return durableAction({op:'restore',slots:data.slots},data.format==='DBE-slots-2'?data.exhibits:undefined)}
+
+ // Collection is independent of save slots, so starting a new career cannot overwrite exhibits.
+ async function readExhibits(){
+  const db=await database;
+  return new Promise((resolve,reject)=>{const r=db.transaction('saves').objectStore('saves').get('exhibits-v1');r.onsuccess=()=>resolve(r.result??[]);r.onerror=()=>reject(r.error)});
+ }
+ async function saveExhibit(entry){
+  const db=await database;
+  return new Promise((resolve,reject)=>{
+   const tx=db.transaction('saves','readwrite'),store=tx.objectStore('saves'),r=store.get('exhibits-v1');
+   r.onsuccess=()=>{const rows=r.result??[];const i=rows.findIndex(x=>x.key===entry.key);if(i>=0)rows[i]={...entry,favorite:!!rows[i].favorite};else rows.push(entry);store.put(rows,'exhibits-v1')};
+   tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(tx.error||Error('展示保存失敗'));
+  });
+ }
+
+async function manageExhibit(key,action){
+ if(!['favorite','delete'].includes(action))throw Error('不明な展示操作');
+ const db=await database;
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction('saves','readwrite'),store=tx.objectStore('saves'),r=store.get('exhibits-v1');
+  r.onsuccess=()=>{const rows=r.result??[];const i=rows.findIndex(x=>x.key===key);if(i<0)return;if(action==='delete')rows.splice(i,1);else rows[i].favorite=!rows[i].favorite;store.put(rows,'exhibits-v1')};
+  tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(tx.error||Error('展示更新失敗'));
+ });
+}
