@@ -1,7 +1,7 @@
 // Pinned runtime. Initial download required; offline cache is a later gate.
 const boot=(async()=>{
  const timing={};
- const build='r12c-model-g-dev';
+ const build='r12e-career-rc.1';
  const expected=new URL(self.location.href).searchParams.get('build');
  if(expected!==build)throw Error('Worker version mismatch');
  const start=performance.now();
@@ -35,15 +35,23 @@ self.onmessage=({data:{id,d,captureSlots}})=>{
    const py=await boot;
    const started=performance.now();
    let value;
+   const workerTiming={};
    if(d.op==='snapshot'){
     // Slot values are already serialized JSON strings. Convert just the map.
     value=slotSnapshot(py);
    }else{
     py.globals.set('_request',JSON.stringify(d));
-    value=JSON.parse(await py.runPythonAsync('dispatch(_request)'));
+    const runStart=performance.now(), encoded=await py.runPythonAsync('dispatch(_request)'), runEnd=performance.now();
+    value=JSON.parse(encoded);
+    workerTiming.workerEngine=runEnd-runStart;
+    workerTiming.workerViewDecode=performance.now()-runEnd;
    }
    if(d.op==='restore')self.postMessage({type:'startup-timing',timing:{workerRestore:performance.now()-started}});
-   self.postMessage({id,value:captureSlots?{view:value,slots:slotSnapshot(py)}:value});
+   if(captureSlots){
+    const prep=performance.now(), slots=slotSnapshot(py);
+    workerTiming.workerSnapshot=performance.now()-prep;
+    self.postMessage({id,value:{view:value,slots,workerTiming}});
+   }else self.postMessage({id,value});
   }catch(e){self.postMessage({id,error:String(e)})}
  });
 };

@@ -4,14 +4,18 @@ const database=new Promise((resolve,reject)=>{const r=indexedDB.open(saveDatabas
 const compressedSlotsFormat = 'DBE-slots-gzip-1';
 const minimumCompressionBytes = 16 * 1024;
 
-async function encodeStoredSlots(slots) {
+async function encodeStoredSlots(slots,timing) {
  if (typeof CompressionStream !== 'function' || typeof DecompressionStream !== 'function') return slots;
  // Serialize the map without interpreting the JSON strings inside individual slots.
+ const started=performance.now();
  const input = new Blob([JSON.stringify(slots)]);
+ if(timing)timing.slotEncoding=performance.now()-started;
  if (input.size < minimumCompressionBytes) return slots;
  try {
+  const encodeStart=performance.now();
   const compressed = input.stream().pipeThrough(new CompressionStream('gzip'));
   const bytes = await new Response(compressed).arrayBuffer();
+  if(timing)timing.compression=performance.now()-encodeStart;
   return bytes.byteLength < input.size ? {format: compressedSlotsFormat, bytes} : slots;
  } catch {
   // Native compression is optional. IndexedDB also accepts the original representation.
@@ -30,29 +34,66 @@ async function decodeStoredSlots(stored) {
  }
 }
 
-async function readSlots() {
- const db = await database;
- const stored = await new Promise((resolve, reject) => {
-  const request = db.transaction('saves').objectStore('saves').get('slots');
-  request.onsuccess = () => resolve(request.result);
-  request.onerror = () => reject(request.error);
+let validatedCompressedBytes;
+async function readStoredSlots() {
+ const db=await database;
+ return new Promise((resolve,reject)=>{
+  const request=db.transaction('saves').objectStore('saves').get('slots');
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(request.error);
  });
- return decodeStoredSlots(stored);
 }
-
-async function writeSlots(slots,exhibits) {
- // Complete asynchronous encoding before opening the transaction, which commits when idle.
- const stored = await encodeStoredSlots(slots);
- const db = await database;
- return new Promise((resolve, reject) => {
-  const transaction = db.transaction('saves', 'readwrite');
-  transaction.oncomplete = resolve;
-  transaction.onabort = transaction.onerror = () => reject(transaction.error || Error('保存失敗'));
-  transaction.objectStore('saves').put(stored, 'slots');
+function rememberValidated(stored){
+ validatedCompressedBytes=stored?.format===compressedSlotsFormat?new Uint8Array(stored.bytes):undefined;
+}
+async function readSlots(){
+ const stored=await readStoredSlots();
+ const slots=await decodeStoredSlots(stored);
+ rememberValidated(stored);
+ return slots;
+}
+async function writeSlots(slots,exhibits,timing){
+ // Finish asynchronous encoding before opening the IndexedDB transaction.
+ const stored=await encodeStoredSlots(slots,timing);
+ const db=await database, started=performance.now();
+ await new Promise((resolve,reject)=>{
+  const transaction=db.transaction('saves','readwrite');
+  transaction.oncomplete=resolve;
+  transaction.onabort=transaction.onerror=()=>reject(transaction.error||Error('保存失敗'));
+  transaction.objectStore('saves').put(stored,'slots');
   if(exhibits!==undefined)transaction.objectStore('saves').put(exhibits,'exhibits-v1');
  });
+ rememberValidated(stored);
+ if(timing)timing.persist=performance.now()-started;
 }
-async function durableAction(d,exhibits){const t0=performance.now();const before=await readSlots();const t1=performance.now();try{const {view:v,slots:snapshot}=await request(d,true);const t3=performance.now();await writeSlots(snapshot,exhibits);const t4=performance.now();window.lastPerformance={operation:d.op,days:d.days,read:t1-t0,engineRoundTrip:t3-t1,snapshotBundled:true,write:t4-t3,total:t4-t0};return v}catch(e){try{await request({op:'restore',slots:before})}catch(recovery){window.recoveryRequired=true;stopWorker(recovery);throw Error('復旧失敗。保存済みデータを守るため操作を停止しました。ページを再読み込みしてください。')}throw e}}
+async function durableAction(d,exhibits){
+ const start=performance.now(), before=await readStoredSlots(), readEnd=performance.now();
+ const bytes=before?.format===compressedSlotsFormat?new Uint8Array(before.bytes):undefined;
+ // IndexedDB is authoritative, including writes from another tab. Skip
+ // decompression only after exact comparison with a previously decoded or
+ // successfully committed record. Keep the raw before-image for rollback.
+ const known=!!(bytes&&validatedCompressedBytes&&bytes.length===validatedCompressedBytes.length&&
+  bytes.every((value,i)=>value===validatedCompressedBytes[i]));
+ if(!known){
+  await decodeStoredSlots(before);
+  rememberValidated(before);
+ }
+ const verified=performance.now(), timing={operation:d.op,days:d.days,read:readEnd-start,
+  readVerification:verified-readEnd,cachedValidation:known,snapshotBundled:true};
+ try{
+  const {view,slots,workerTiming}=await request(d,true);
+  const response=performance.now();
+  await writeSlots(slots,exhibits,timing);
+  const end=performance.now();
+  window.lastPerformance={...timing,...workerTiming,engineRoundTrip:response-verified,
+   write:end-response,total:end-start};
+  return view;
+ }catch(e){
+  try{await request({op:'restore',slots:await decodeStoredSlots(before)})}
+  catch(recovery){window.recoveryRequired=true;stopWorker(recovery);throw Error('復旧失敗。保存済みデータを守るため操作を停止しました。ページを再読み込みしてください。')}
+  throw e;
+ }
+}
 async function exportBackup(){const slots=await readSlots();const exhibits=await readExhibits();const url=URL.createObjectURL(new Blob([JSON.stringify({format:'DBE-slots-2',slots,exhibits})],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='DBE-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 async function importBackup(file){const data=JSON.parse(await file.text());if(!['DBE-slots-1','DBE-slots-2'].includes(data.format))throw Error('非対応のバックアップ');if(data.format==='DBE-slots-2'&&(!Array.isArray(data.exhibits)||data.exhibits.some(x=>!x||typeof x.key!=='string'||typeof x.name!=='string'||!Array.isArray(x.achievements)||!Array.isArray(x.moments))||new Set(data.exhibits.map(x=>x.key)).size!==data.exhibits.length))throw Error('展示データが不正です');return durableAction({op:'restore',slots:data.slots},data.format==='DBE-slots-2'?data.exhibits:undefined)}
 
