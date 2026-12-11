@@ -1,7 +1,7 @@
 // Pinned runtime. Initial download required; offline cache is a later gate.
 const boot=(async()=>{
  const timing={};
- const build='r12l-world-dev.1';
+ const build='r12m-career-depth-dev';
  const expected=new URL(self.location.href).searchParams.get('build');
  if(expected!==build)throw Error('Worker version mismatch');
  const start=performance.now();

@@ -54,18 +54,32 @@ nav button{min-height:44px}
 .world-results{display:table;width:100%}
 .world-results th,.world-results td{white-space:nowrap}
 .world-own td{background:#304657}
+.home-team summary{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:.5rem;cursor:pointer}
+.home-team summary::after{content:"＋";grid-column:2;grid-row:1;color:#dbc18a}
+.home-team[open] summary::after{content:"−"}
+.home-team summary>small{grid-column:1;color:var(--muted,#aebdc6)}
+.home-team .recent-team-games{display:flex;flex-wrap:wrap;gap:.35rem;list-style:none;padding:0}
+.home-team .recent-team-games li{border:1px solid #405565;padding:.25rem .4rem;border-radius:.35rem}
 .growth-chart svg{display:block;width:100%;height:auto}
 .growth-chart figure{margin:.3em 0}
 .growth-chart small,.home-summary small{color:#becbd3}
+.growth-chart .growth-controls,.growth-chart figcaption{display:flex;align-items:center;flex-wrap:wrap;gap:.3rem .75rem}
+.growth-chart .growth-controls button,.growth-chart .growth-controls select{min-height:2.25rem}
+.growth-chart .growth-controls select{max-width:100%}
+.growth-chart .growth-table{overflow-x:auto}
+.growth-chart .growth-table th,.growth-chart .growth-table td{white-space:nowrap}
+.growth-chart .growth-reading{display:block;min-height:2.5em;padding:.35rem 0;color:#ebce8a}
+.growth-chart [data-growth-plot]{cursor:crosshair;touch-action:pan-y}
 .home-summary{padding:10px 12px}
 .home-summary p{margin:.35em 0}
 .home-summary strong{color:#ebce8a}
-</style><main><header>DAI BASEBALL ENGINE <span style="float:right"><span id="environment">CAREER</span> / 0.237 r12l-world-dev.1</span></header><p id="status" role="status"></p><div id="subnav" aria-label="画面内メニュー"></div><div id="content"></div></main><nav id="nav"></nav><script src="persistence.js"></script><script>
+.major-notice{border-inline-start:3px solid #c7ad78;padding-inline-start:.6em;color:#f0dbac}
+</style><main><header>DAI BASEBALL ENGINE <span style="float:right"><span id="environment">CAREER</span> / 0.237 r12m-career-depth-dev</span></header><p id="status" role="status"></p><div id="subnav" aria-label="画面内メニュー"></div><div id="content"></div></main><nav id="nav"></nav><script src="persistence.js"></script><script>
 document.getElementById('environment').textContent=location.pathname.startsWith('/dbe-lab/')?'LAB':'LIVE';
 let worker;let seq=0;
 let workerStartupTiming;const pending=new Map();
 function stopWorker(error){if(worker)worker.terminate();worker=null;for(const p of pending.values()){clearTimeout(p.timer);p.reject(error)}pending.clear()}
-function startWorker(){if(worker)return;worker=new Worker('./engine_worker.js?build=r12l-world-dev.1');worker.onmessage=e=>{if(e.data.type==='startup-timing'){workerStartupTiming={...workerStartupTiming,...e.data.timing};return}const p=pending.get(e.data.id);if(!p)return;pending.delete(e.data.id);clearTimeout(p.timer);e.data.error?p.reject(Error(e.data.error)):p.resolve(e.data.value)};worker.onerror=e=>stopWorker(Error(e.message||'Worker failed'));worker.onmessageerror=()=>stopWorker(Error('Worker message failed'))}
+function startWorker(){if(worker)return;worker=new Worker('./engine_worker.js?build=r12m-career-depth-dev');worker.onmessage=e=>{if(e.data.type==='startup-timing'){workerStartupTiming={...workerStartupTiming,...e.data.timing};return}const p=pending.get(e.data.id);if(!p)return;pending.delete(e.data.id);clearTimeout(p.timer);e.data.error?p.reject(Error(e.data.error)):p.resolve(e.data.value)};worker.onerror=e=>stopWorker(Error(e.message||'Worker failed'));worker.onmessageerror=()=>stopWorker(Error('Worker message failed'))}
 function request(d,captureSlots=false){return new Promise((resolve,reject)=>{startWorker();const id=++seq;const timer=setTimeout(()=>stopWorker(Error('処理時間超過。保存済みデータから再起動します。')),180000);pending.set(id,{resolve,reject,timer});try{worker.postMessage({id,d,captureSlots})}catch(e){stopWorker(e)}})}
 function deadline(p,ms){let t;return Promise.race([p,new Promise((_,reject)=>{t=setTimeout(()=>reject(Error('起動時間超過。通信環境を確認してください。')),ms)})]).finally(()=>clearTimeout(t))}
 let state,tab='HOME',busy=false;
@@ -107,7 +121,7 @@ function render(){for(const id of ['seasonOfferDialog','notificationDialog']){co
 $('nav').innerHTML=state.ready?['HOME','PLAYER','TRAINING','WORLD','MORE'].map(t=>`<button data-tab="${t}" class="${t===group?'active':''}" aria-current="${t===group?'page':'false'}">${t}</button>`).join(''):'';
 const subsections=group==='PLAYER'?[['PLAYER','プロフィール'],['RECORDS','成績・キャリア']]:
  group==='MORE'?[['MUSEUM','博物館'],['EVENTS','出来事'],['SYSTEM','設定・セーブ']]:[];
-$('subnav').innerHTML=state.ready?subsections.map(([key,label])=>`<button data-section="${key}" class="${key===tab?'primary':''}">${label}</button>`).join(''):'';const activeNav=$('nav').querySelector('.active');if(activeNav){const n=$('nav').getBoundingClientRect(),a=activeNav.getBoundingClientRect();if(a.left<n.left)$('nav').scrollLeft+=a.left-n.left;else if(a.right>n.right)$('nav').scrollLeft+=a.right-n.right;}if(!state.ready){c.innerHTML='<section class="hero"><small>THE NEXT GENERATION</small><h1>野球人生を、始める。</h1><p>一人の選手と、変わり続ける12球団の世界。</p><p><select id="role"><option value="B">野手</option><option value="P">投手</option></select></p><button class="primary" id="start">キャリア開始</button><p><label>バックアップ復元 <input type="file" id="restorefile" accept=".json"></label></p></section>';return}let p=state.player,a=p?.ability||{},profile=a.profile||{},s=p?.records?.[state.year+':'+p?.league]||{};let hero=`<section class="hero"><small>${state.year} SEASON / ${state.offseason?'OFFSEASON':(state.day===0?'開幕前':'DAY '+state.day)}</small><h1>${esc(profile.name||'選手')}</h1><p class="muted">${esc(a.age)}歳 / ${p?.role==='B'?'野手':'投手'} / ${esc(profile.hometown)} / ${p.league==='unsigned'?'無所属':'球団 '+(Number(p.club)+1)+' · '+leagueName(p.league)}</p><div class="grid">${stats(s,p?.role).map(x=>metric(...x)).join('')}</div></section>`;if(tab==='MUSEUM'){renderMuseum();return}if(tab==='WORLD'){renderWorld();return}if(tab==='HOME')c.innerHTML=hero+homeSummary()+homeProgress()+nextMilestonePanel()+careerOpportunityPanel()+(state.contracts?.review?contractPanel():'')+retirementPanel()+growthChart(true);if(tab==='TRAINING')c.innerHTML=(state.offseason&&['first','farm'].includes(p.league)?trainingPanel():homePreparation())+conditionPanel(false)+growthPanel()+technologyPanel(a)+careerMentorPanel()+pitchProfilePanel();if(tab==='PLAYER')c.innerHTML=hero+conditionPanel()+`<section><h2>能力・プロフィール</h2>${abilityPanel(p)}<p>${esc(profile.background)} / ${esc(profile.entry_route||'入団経路不明')}</p>${traitPanel(a)}${(a.awakened_traits||[]).map(n=>'<p>✦ 覚醒特性：'+esc(n)+'</p>').join('')}</section>${contractDetails()}${pitchProfilePanel()}${technologyPanel(a)}${careerMentorPanel()}${playerAwakenings()}${growthChart(false)}${growthPanel()}${competitionPanel()}<details data-player-career-comparison><summary>キャリアの球界内比較</summary><div></div></details>`;if(tab==='RECORDS')c.innerHTML=hero+`<section><h2>年度別成績</h2><table><tr><th>年度・リーグ</th>${stats({},p?.role).map(x=>`<th>${x[0]}</th>`).join('')}</tr>${Object.entries(p?.records||{}).sort().map(([k,v])=>`<tr><td>${esc(recordLabel(k))}</td>${stats(v,p.role).map(x=>`<td>${esc(x[1])}</td>`).join('')}</tr>`).join('')}</table></section>`;if(tab==='RECORDS')c.innerHTML+=achievementPanel()+careerSummary(p)+goalsPanel()+guaranteesPanel()+earningsPanel(state.contracts?.earnings)+careerTimeline(p);if(tab==='MORE')c.innerHTML=morePanel();if(tab==='EVENTS')c.innerHTML=turningPointPanel()+eventHistoryPanel();if(tab==='SYSTEM')c.innerHTML=`<section><h2>セーブ管理</h2><button id="backup">バックアップ出力</button><p><button id="nextCareer">新しいキャリアを開始</button></p><p><label>バックアップ復元 <input type="file" id="restorefile" accept=".json"></label></p><p>オートセーブ：${state.slots.includes('auto')?'あり':'なし'}</p>${['1','2','3'].map(k=>`<p>SLOT ${k} ${state.slots.includes(k)?'保存済み':'空き'} ${btn('保存',{op:'save',slot:k})}${state.slots.includes(k)?btn('読込',{op:'load',slot:k}):''}</p>`).join('')}${state.slots.includes('auto')?btn('オートセーブ読込',{op:'load',slot:'auto'}):''}</section>`;if(tab==='SYSTEM')c.innerHTML+=marketSettings();if(tab==='SYSTEM'&&(location.pathname.startsWith('/dbe-lab/')||new URLSearchParams(location.search).get('perf')==='1'))c.innerHTML+=performancePanel();if(state.career_project){
+$('subnav').innerHTML=state.ready?subsections.map(([key,label])=>`<button data-section="${key}" class="${key===tab?'primary':''}">${label}</button>`).join(''):'';const activeNav=$('nav').querySelector('.active');if(activeNav){const n=$('nav').getBoundingClientRect(),a=activeNav.getBoundingClientRect();if(a.left<n.left)$('nav').scrollLeft+=a.left-n.left;else if(a.right>n.right)$('nav').scrollLeft+=a.right-n.right;}if(!state.ready){c.innerHTML='<section class="hero"><small>THE NEXT GENERATION</small><h1>野球人生を、始める。</h1><p>一人の選手と、変わり続ける12球団の世界。</p><p><select id="role"><option value="B">野手</option><option value="P">投手</option></select></p><button class="primary" id="start">キャリア開始</button><p><label>バックアップ復元 <input type="file" id="restorefile" accept=".json"></label></p></section>';return}let p=state.player,a=p?.ability||{},profile=a.profile||{},s=p?.records?.[state.year+':'+p?.league]||{};let hero=`<section class="hero"><small>${state.year} SEASON / ${state.offseason?'OFFSEASON':(state.day===0?'開幕前':'DAY '+state.day)}</small><h1>${esc(profile.name||'選手')}</h1><p class="muted">${esc(a.age)}歳 / ${p?.role==='B'?'野手':'投手'} / ${esc(profile.hometown)} / ${p.league==='unsigned'?'無所属':'球団 '+(Number(p.club)+1)+' · '+leagueName(p.league)}</p><div class="grid">${stats(s,p?.role).map(x=>metric(...x)).join('')}</div></section>`;if(tab==='MUSEUM'){renderMuseum();return}if(tab==='WORLD'){renderWorld();return}if(tab==='HOME')c.innerHTML=hero+homeSummary()+homeProgress()+teamCompetitionPanel()+nextMilestonePanel()+careerOpportunityPanel()+(state.contracts?.review?contractPanel():'')+retirementPanel()+growthChart(true);if(tab==='TRAINING')c.innerHTML=(state.offseason&&['first','farm'].includes(p.league)?trainingPanel():homePreparation())+conditionPanel(false)+growthPanel()+technologyPanel(a)+careerMentorPanel()+pitchProfilePanel();if(tab==='PLAYER')c.innerHTML=hero+conditionPanel()+`<section><h2>能力・プロフィール</h2>${abilityPanel(p)}<p>${esc(profile.background)} / ${esc(profile.entry_route||'入団経路不明')}</p>${traitPanel(a)}${(a.awakened_traits||[]).map(n=>'<p>✦ 覚醒特性：'+esc(n)+'</p>').join('')}</section>${contractDetails()}${pitchProfilePanel()}${technologyPanel(a)}${careerMentorPanel()}${playerAwakenings()}${growthChart(false)}${growthPanel()}${competitionPanel()}<details data-player-career-comparison><summary>キャリアの球界内比較</summary><div></div></details>`;if(tab==='RECORDS')c.innerHTML=hero+`<section><h2>年度別成績</h2><table><tr><th>年度・リーグ</th>${stats({},p?.role).map(x=>`<th>${x[0]}</th>`).join('')}</tr>${Object.entries(p?.records||{}).sort().map(([k,v])=>`<tr><td>${esc(recordLabel(k))}</td>${stats(v,p.role).map(x=>`<td>${esc(x[1])}</td>`).join('')}</tr>`).join('')}</table></section>`;if(tab==='RECORDS')c.innerHTML+=achievementPanel()+careerSummary(p)+goalsPanel()+guaranteesPanel()+earningsPanel(state.contracts?.earnings)+careerTimeline(p);if(tab==='MORE')c.innerHTML=morePanel();if(tab==='EVENTS')c.innerHTML=turningPointPanel()+eventHistoryPanel();if(tab==='SYSTEM')c.innerHTML=`<section><h2>セーブ管理</h2><button id="backup">バックアップ出力</button><p><button id="nextCareer">新しいキャリアを開始</button></p><p><label>バックアップ復元 <input type="file" id="restorefile" accept=".json"></label></p><p>オートセーブ：${state.slots.includes('auto')?'あり':'なし'}</p>${['1','2','3'].map(k=>`<p>SLOT ${k} ${state.slots.includes(k)?'保存済み':'空き'} ${btn('保存',{op:'save',slot:k})}${state.slots.includes(k)?btn('読込',{op:'load',slot:k}):''}</p>`).join('')}${state.slots.includes('auto')?btn('オートセーブ読込',{op:'load',slot:'auto'}):''}</section>`;if(tab==='SYSTEM')c.innerHTML+=marketSettings();if(tab==='SYSTEM'&&(location.pathname.startsWith('/dbe-lab/')||new URLSearchParams(location.search).get('perf')==='1'))c.innerHTML+=performancePanel();if(state.career_project){
  for(const button of c.querySelectorAll('button[data-action]')){
   if(['season_training','mentor','study_revival'].includes(JSON.parse(button.dataset.action).op))button.disabled=true;
  }
@@ -235,15 +249,80 @@ function tacticalProjectPanel(){
  return '<p>実施中の起用・作戦：'+esc(titles[tactic.kind]||'作戦調整')+' · 残り '+remaining+' 日</p>';
 }
 const trainingDescriptions={balanced:'自然な成長を優先。追加の重点練習なし。',contact:'コンタクトを重点育成',power:'長打力を重点育成',discipline:'選球眼を重点育成',strikeout:'奪三振能力を重点育成',suppression:'打球・本塁打を抑える球質を重点育成',control:'与四球を抑えるコントロールを重点育成',sprint:'走力を伸ばす',fielding:'守備範囲・守備適性を伸ばす',throwing:'肩力を伸ばす',catching:'捕球力を伸ばす',endurance:'スタミナを伸ばす',quickness:'クイック能力を伸ばす',analysis:'学習力・革新性を育成。技術研究に関連。',adaptation:'適応力を育成',rest:'休養を優先'};
+const practiceIntensityLabels={light:'軽度',normal:'通常',high:'高強度',limit:'限界突破'};
+function practiceIntensityPanel(){
+ if(!state.practice_depth||state.offseason||state.career_project||state.player.league==='retired')return '';
+ const levels=state.practice_levels||[];
+ const selected=state.practice_intensity;
+ const plan=state.player.league==='unsigned'?state.independent_plan:state.season_training;
+ const progress=state.career_info?.growth?.practice?.[plan];
+ const gain=progress?Object.values(progress.gains||{}).reduce((sum,value)=>sum+Math.max(0,value),0):0;
+ const nudge=progress?.sessions>=14&&gain<.25?'<p>この練習の今季の伸びは小さめです。実績を見て、別の重点能力・技術研究・休養を選べます。</p>':'';
+ const experience=state.experience_week;
+ const practiceEvidence=state.experience_focus?'<p class="muted">実戦の振り返り（実験版）：'+(experience?
+  '直近の集計は '+experience.calls+(state.player.role==='B'?'打席':'打者に対戦')+'。若手の基礎重点練習では、この実戦経験を年次成長の重点配分に反映します。':
+  '直近集計の対戦記録はありません。基礎練習は行えます。')+'</p>':'';
+ return '<div id="practiceIntensity"><h4>基礎能力の練習強度</h4><div class="training-grid">'+levels.map(level=>{
+  const action={op:'practice_intensity',level:level.id};
+  return '<button class="training-card '+(selected===level.id?'primary':'')+'" aria-pressed="'+(selected===level.id)+'" data-action="'+esc(JSON.stringify(action))+'"><strong>'+esc(practiceIntensityLabels[level.id])+'</strong><small>年の比較値 +'+level.reference+' · 負荷 '+level.load.toFixed(2)+'</small></button>';
+ }).join('')+'</div><p class="muted">比較値は伸びしろが十分で疲労が少ない基礎能力の目安です。走力・持久力の伸び幅は小さくなります。実績や上昇を保証する値ではありません。高強度以上は、疲労がたまっているときや無所属の集中練習でも負傷することがあります。分析・技術研究・特別練習には適用しません。</p>'+nudge+practiceEvidence+'</div>';
+}
 function trainingCards(choices,selected,inSeason){
  const groups=[['基本方針',['balanced','rest']],['重点能力',['contact','power','discipline','strikeout','suppression','control','sprint','fielding','throwing','catching','endurance','quickness']],['特殊育成',['analysis','adaptation']]];
  const available=choices||[];const known=new Set(groups.flatMap(g=>g[1]));groups.push(['その他',available.filter(k=>!known.has(k))]);
  return groups.map(([title,keys])=>{const cards=keys.filter(k=>available.includes(k)).map(k=>{const action={op:inSeason?'season_training':'training',plan:k};const detail=trainingDescriptions[k]||trainingLabels[k]||k;const cost=inSeason&&!['balanced','rest'].includes(k)?'追加疲労あり':!inSeason&&k!=='balanced'?'他の重点能力とのトレードオフ':'';return '<button class="training-card '+(selected===k?'primary':'')+'" aria-pressed="'+(selected===k)+'" data-action="'+esc(JSON.stringify(action))+'"><strong>'+esc(trainingLabels[k]||k)+'</strong><small>'+esc(detail)+'</small>'+(cost?'<small>'+esc(cost)+'</small>':'')+'</button>'}).join('');return cards?'<h4>'+title+'</h4><div class="training-grid">'+cards+'</div>':''}).join('');
 }
-function trainingPanel(inSeason=false){const labels=trainingLabels;const project=inSeason?state.career_project:null;const choices=inSeason?state.season_options:state.training_options;const selected=inSeason?state.season_training:state.training;return '<section><h3>'+ (inSeason?'日常の育成方針':'オフシーズン育成方針')+'</h3><p>'+ (inSeason?'変更するまで同じ方針で進行します。重点練習は能力、動作解析は技術研究、適応力練習は環境への対応を重視します。疲労や怪我で練習できない日は休養を優先してください。継続した育成は、将来の覚醒にもつながることがあります。':'重点能力を伸ばす代わりに、他の能力の練習時間が減ります。')+'</p>'+(project?`<p>実施中の育成：${esc(project.mentor?'合同練習 · '+project.mentor:labels[project.plan])} · 残り ${project.days} 日。終了後は元の方針に戻ります。</p>${btn('特別練習を終了',{op:'cancel_project'})}`:'')+(inSeason?tacticalProjectPanel():'')+(selected==='revival'?'<p>育成方針：失われた技術の復活研究</p>':'')+ trainingCards(choices,selected,inSeason)+'</section>'}
+function trainingPanel(inSeason=false){const labels=trainingLabels;const project=inSeason?state.career_project:null;const choices=inSeason?state.season_options:state.training_options;const selected=inSeason?state.season_training:state.training;return '<section><h3>'+ (inSeason?'日常の育成方針':'オフシーズン育成方針')+'</h3><p>'+ (inSeason?'変更するまで同じ方針で進行します。重点練習は能力、動作解析は技術研究、適応力練習は環境への対応を重視します。疲労や怪我で練習できない日は休養を優先してください。継続した育成は、将来の覚醒にもつながることがあります。':'重点能力を伸ばす代わりに、他の能力の練習時間が減ります。')+'</p>'+(project?`<p>実施中の育成：${esc(project.mentor?'合同練習 · '+project.mentor:labels[project.plan])} · 残り ${project.days} 日。終了後は元の方針に戻ります。</p>${btn('特別練習を終了',{op:'cancel_project'})}`:'')+(inSeason?tacticalProjectPanel():'')+(selected==='revival'?'<p>育成方針：失われた技術の復活研究</p>':'')+ trainingCards(choices,selected,inSeason)+(inSeason?practiceIntensityPanel():'')+'</section>'}
 const growthSources={practice:'日常・重点練習',mentor:'合同練習',mentor_breakthrough:'特別練習の成果',offseason_focus:'オフシーズン重点育成',natural:'自然成長・年次変動',aging:'加齢・年次変動',injury_event:'故障・療養イベント',annual_event:'育成イベント',awakening:'覚醒',independent:'無所属での維持',other:'その他・内訳の記録なし'};
 function morePanel(){
  return '<section><h2>記録と設定</h2><p><button data-section="MUSEUM">博物館を開く</button> <button data-section="EVENTS">出来事を振り返る</button> <button data-section="SYSTEM">セーブと設定</button></p></section>';
+}
+function teamCompetitionPanel(){
+ const card=state.team_competition;
+ if(!card)return '';
+ const {standing,next_game:next}=card;
+ const resultLabels={win:'勝',loss:'敗',tie:'分',no_contest:'不成立',forfeit_win:'不戦勝',forfeit_loss:'不戦敗'};
+ const place=card.rank==null?'順位未確定':card.rank+'位'+(card.rank===1&&card.tied_first?'（同率首位）':'');
+ const line=standing?place+' · '+standing.W+'勝 '+standing.L+'敗 '+standing.T+'分':card.played?'順位の記録なし':'開幕前';
+ const rest=card.remaining?'残り '+card.remaining+'試合':'日程終了';
+ const nextLine=next?'次戦 '+worldClubLabel(next.opponent)+'（'+(next.home?'主催':'遠征')+'）':'';
+ let championship='';
+ if(card.pennant==='locked')championship='単独首位が確定';
+ else if(card.pennant==='eliminated')championship='首位の可能性が消滅';
+ else if(standing&&card.rank===1)championship=card.table_status==='final'?'首位で日程終了':'現在首位';
+ else if(standing&&card.rank!=null&&card.table_status==='current')championship='首位と '+standing.behind+' ゲーム差';
+ const played=card.recent.map(g=>{
+  const result=resultLabels[g.outcome];
+  const score=g.scored==null?'':g.scored+'–'+g.allowed+' ';
+  const label='第'+g.day+'日 '+worldClubLabel(g.opponent)+' '+score+result;
+  return '<li aria-label="'+esc(label)+'">'+esc(result+' '+score+worldClubLabel(g.opponent))+'</li>';
+ }).join('');
+ const workload=e=>e.required?esc(state.player.role==='B'?e.workload+' / '+e.required+' 打席':e.workload+' / '+e.required+' アウト'):'—';
+ const teamRows=card.club_rankings.map(row=>{
+  const value=row.value==null?'—':worldMetricValue(row.metric,row.value);
+  const label=row.provisional?'WAR（暫定）':worldMetricLabels[row.metric]||row.metric;
+  return '<tr>'+worldTd(label)+worldTd(value)+worldTd(row.rank==null?'—':row.rank+' / '+row.total)+'<td>'+workload(row)+'</td></tr>';
+ }).join('');
+ const placement=state.career_info?.competition;
+ const teamPlace=placement?'<p>編成上の同役割 '+placement.rank+'位 / '+placement.total+'人'+(placement.eligible?'':' · 出場対象外')+'。起用には守備位置・枠・健康状態も影響します。</p>':'';
+ const races=card.title_races.map(row=>{
+  const metric=worldMetricLabels[row.metric];
+  const value=n=>worldMetricValue(row.metric,n);
+  const neighbors=[row.above,row.below].filter(Boolean).map(r=>esc(r.rank+'位 '+r.name+' '+value(r.value)+'（差 '+value(Math.abs(row.value-r.value))+'）'));
+  return '<p><button data-home-world="'+esc(row.metric)+'">'+esc(metric+' '+row.rank+'位')+'</button> '+esc(value(row.value)+' · 首位との差 '+value(row.lead_gap))+
+   (row.required?' · 規定到達 '+workload(row):'')+
+   (neighbors.length?'<br><small>'+neighbors.join(' ／ ')+'</small>':'')+'</p>';
+ }).join('');
+ return `<section id="homeTeam"><details class="home-team">
+  <summary><strong>${esc(worldClubLabel(card.club)+' · '+leagueName(card.tier)+' · '+line)}</strong><small>${esc([nextLine,rest].filter(Boolean).join(' · '))}</small></summary>
+  ${standing?.percentage!=null?'<p>勝率 '+standing.percentage.toFixed(3)+(championship?' · '+esc(championship):'')+'</p>':''}
+  ${next?.leader_duel?'<p>次戦は現在の1位と2位の対戦です。</p>':''}
+  ${played?'<h3>直近の対戦</h3><ul class="recent-team-games">'+played+'</ul>':card.played?'<p>このセーブに直近の対戦記録はありません。</p>':''}
+  ${teamRows?'<h3>今季の球団内成績 · '+esc(leagueName(card.tier))+'</h3>'+worldTable(['指標','成績','順位 / 人数','規定'],teamRows):''}
+  ${teamPlace}
+  ${races?'<h3>'+ (card.table_status==='final'?'タイトルの順位':'タイトル争い · 暫定')+'</h3>'+races:''}
+  <button data-home-world="summary">この階層の順位表</button>
+ </details></section>`;
 }
 function homeSummary(){
  const p=state.player, q=state.condition, info=state.career_info;
@@ -258,25 +337,43 @@ function homeSummary(){
  return `<section class="home-summary">
   <p>${[timing,stage].filter(Boolean).map(esc).join(' · ')}${q?` · 疲労 ${esc(q.fatigue)} · 調子 ${q.form.toFixed(1)}`:''} ${esc(health)}</p>
   <p>${p.ability.skill.map((n,i)=>`<span>${names[i]} <strong>${n.toFixed(1)}</strong>${delta?.['skill'+i]?(` <small>${delta['skill'+i]>0?'+':''}${delta['skill'+i].toFixed(2)}</small>`):''}</span>`).join(' ／ ')}</p>
-  ${p.league!=='retired'?`<p>${project?'特別練習':'育成方針'} ${esc(p.league==='unsigned'?{maintain:'維持',research:'研究',rehab:'回復'}[state.independent_plan]:plan)}${project?' · 残り'+project.days+'日':''} <button data-tab="TRAINING">育成へ</button></p>`:''}
+  ${p.league!=='retired'?`<p>${project?'特別練習':'育成方針'} ${esc(p.league==='unsigned'?({maintain:'維持',research:'研究',rehab:'回復'}[state.independent_plan]||trainingLabels[state.independent_plan]):plan)}${project?' · 残り'+project.days+'日':''} <button data-tab="TRAINING">育成へ</button></p>`:''}
   ${contract&&!state.contracts.review?`<p id="contractPanel">年俸 ${esc(yen(contract.salary))} · 残り ${Math.max(0,contract.end-state.year+1)}季 <button data-tab="PLAYER">契約詳細</button></p>`:''}
   ${state.contracts?.pending?'<p><button data-tab="EVENTS">契約の判断</button></p>':''}
  </section>`;
 }
-function growthChart(compact){
+let growthScale='fixed';
+function growthChart(compact,selected=null){
  const evidence=state.career_info?.growth_chart;
  if(!evidence)return '';
- const series=[...evidence.history,evidence.current];
- const actual=series.filter(p=>Number.isFinite(p.average));
+ const actual=[...evidence.history,evidence.current].filter(p=>Number.isFinite(p.average));
  const estimate=compact?[]:evidence.forecast;
- const ages=actual.map(p=>p.age).filter(Number.isFinite);
+ const points=[...actual,...estimate];
+ const current=evidence.current,peak=evidence.peak;
+ const role=state.player.role;
+ const labels=role==='B'?['コンタクト','長打力','選球眼']:['奪三振力','球質','コントロール'];
+ const colors=['#7fc1e8','#b9a9ed','#8dcbb7'];
+ const section=compact?'homeGrowth':'playerGrowth';
  const heading=compact?'成長の記録':'能力の成長グラフ';
- if(actual.length<2)return `<section id="${compact?'homeGrowth':'playerGrowth'}"><h2>${heading}</h2><p>推移を描くための年次記録がまだありません。</p></section>`;
- const values=[...actual.flatMap(p=>!compact&&p.axes?[p.average,...p.axes]:[p.average]),...estimate.flatMap(p=>[p.low,p.high])];
- const low=Math.min(...values)-1,high=Math.max(...values)+1;
- const minYear=actual[0].year,maxYear=Math.max(...actual.map(p=>p.year),...estimate.map(p=>p.year),minYear+1);
- const x=p=>16+268*(p.year-minYear)/(maxYear-minYear);
- const y=n=>92-78*(n-low)/(high-low);
+ const date=p=>`${p.year}年${Number.isFinite(p.age)?' · '+p.age+'歳':''}`;
+ const status=p=>p===current?'現在':estimate.includes(p)?'推定':'実績';
+ const forecast=estimate.length?`<p class="muted">破線は観測に基づく2年先までの推定。期間内の推定最高点 ${esc(date(evidence.forecast_peak))}。長期の全盛期には推定を広げていません。</p>`:
+  `<p class="muted">${state.player.league==='unsigned'?'無所属期間は成長予測の対象外です。':state.player.league==='retired'?'引退後は成長予測の対象外です。':'連続する年次観測が不足しているため、将来の曲線・全盛期は推定できません。'}</p>`;
+ const detail=compact?`<p><small>現在 ${current.average.toFixed(1)} · 最高 ${peak.average.toFixed(1)}</small></p>`:
+  `<p>現在 ${current.average.toFixed(1)} · 記録上の最高平均 ${peak.average.toFixed(1)}（${esc(date(peak))}）
+   ${evidence.prior_delta==null?'':` · 直近の年次差 ${evidence.prior_delta>0?'+':''}${evidence.prior_delta.toFixed(2)}`}</p>`;
+ if(points.length<2)return `<section class="growth-chart" id="${section}"><h2>${heading}</h2>${detail}<p>推移を描くための年次記録がまだありません。</p>${compact?'':forecast}</section>`;
+ const values=[...actual.flatMap(p=>!compact&&p.axes?[p.average,...p.axes]:[p.average]),...estimate.flatMap(p=>[p.low,p.high])].filter(Number.isFinite);
+ const zoom=!compact&&growthScale==='zoom';
+ const minimum=Math.min(...values),maximum=Math.max(...values);
+ const span=Math.max(2,maximum-minimum+1);
+ const step=zoom?([.5,1,2,5,10,20,25,50,100].find(n=>span/n<=5)||Math.ceil(span/500)*100):25;
+ const low=zoom?Math.max(0,Math.floor((minimum-.5)/step)*step):0;
+ const high=zoom?Math.ceil((maximum+.5)/step)*step:Math.max(100,Math.ceil(maximum/step)*step);
+ const minYear=points[0].year,maxYear=Math.max(points.at(-1).year,minYear+1);
+ const bottom=compact?94:144;
+ const x=p=>39+300*(p.year-minYear)/(maxYear-minYear);
+ const y=n=>bottom-(bottom-9)*(n-low)/(high-low);
  const line=(data,get,color,dash=false)=>{
   let previous=null;const segments=[];
   for(const point of data){
@@ -289,28 +386,71 @@ function growthChart(compact){
   return segments.join('');
  };
  const future=estimate.length?[actual.at(-1),...estimate]:[];
- const peak=evidence.peak;
- const role=state.player.role;
- const labels=role==='B'?['コンタクト','長打力','選球眼']:['奪三振力','球質','コントロール'];
- const colors=['#7fc1e8','#aa9edb','#8dcbb7'];
- const detail=`<p>記録上の最高平均 ${peak.average.toFixed(1)} · ${peak.age==null?peak.year+'年':peak.age+'歳'}
-   ${evidence.prior_delta==null?'':` · 直近の年次差 ${evidence.prior_delta>0?'+':''}${evidence.prior_delta.toFixed(2)}`}</p>`;
- const pointRows=!compact?'<details><summary>年次観測と内訳</summary><table><thead><tr><th>年度</th><th>年齢</th><th>平均</th>'+labels.map(n=>'<th>'+n+'</th>').join('')+'</tr></thead><tbody>'+
-  actual.map((p,i)=>'<tr><td>'+p.year+(i===actual.length-1?' 現在':'')+'</td><td>'+esc(p.age??'—')+'</td><td>'+p.average.toFixed(2)+'</td>'+
-   labels.map((_,j)=>'<td>'+(p.axes?.[j]?.toFixed(2)??'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></details>':'';
- return `<section class="growth-chart" id="${compact?'homeGrowth':'playerGrowth'}"><h2>${heading}</h2><figure>
-  <svg viewBox="0 0 300 105" role="img" aria-label="基礎能力の年度推移。金色の実線は平均、破線は推定。">
-   <path d="M16 92H284" stroke="#657786"/>
+ const ticks=[];
+ for(let n=low;n<=high;n+=step)ticks.push(`<line x1="35" y1="${y(n)}" x2="346" y2="${y(n)}" stroke="#496272"/><text data-growth-tick x="31" y="${y(n)+3}" text-anchor="end">${n}</text>`);
+ const years=[...new Map(points.map(p=>[p.year,p])).values()];
+ const stride=Math.max(1,Math.ceil((years.length-1)/(compact?3:4)));
+ const yearMarks=years.filter((p,i)=>i===0||i===years.length-1||i%stride===0&&x(years.at(-1))-x(p)>=54);
+ const forecastArea=estimate.length?`<polygon points="${[...estimate.map(p=>`${x(p)},${y(p.high)}`),...estimate.slice().reverse().map(p=>`${x(p)},${y(p.low)}`)].join(' ')}" fill="#ebce8a" opacity=".15"/>`:'';
+ const selection=points[selected]||current;
+ const yearOptions=points.map((p,i)=>`<option value="${i}" ${p===selection?'selected':''}>${esc(date(p))}（${status(p)}）</option>`).join('');
+ const pointRows=!compact?`<details><summary>年次観測と内訳</summary><div class="growth-table"><table><thead><tr><th>年度</th><th>年齢</th><th>平均</th>${labels.map(n=>'<th>'+n+'</th>').join('')}</tr></thead><tbody>
+  ${actual.map(p=>`<tr><td>${p.year}${p===current?' 現在':''}</td><td>${esc(p.age??'—')}</td><td>${p.average.toFixed(2)}</td>
+   ${labels.map((_,j)=>`<td>${p.axes?.[j]?.toFixed(2)??'—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`:'';
+ return `<section class="growth-chart" id="${section}"><h2>${heading}</h2>
+  ${compact?'':`<div class="growth-controls"><button type="button" data-growth-scale aria-pressed="${zoom}">拡大表示</button><small>${zoom?'観測値付近の目盛り':'固定スケール'}</small></div>`}<figure>
+  <svg viewBox="0 0 360 ${bottom+34}" role="img" data-growth-plot aria-label="横軸は年度と年齢、縦軸は基礎能力。金色の実線は平均能力、破線は推定。">
+   <g fill="#becbd3" style="font-size:11px">${ticks.join('')}</g>
+   <g fill="#becbd3" style="font-size:11px;font-variant-numeric:tabular-nums">${yearMarks.map(p=>`<text x="${x(p)}" y="${bottom+14}" text-anchor="middle">${p.year}</text>${Number.isFinite(p.age)?`<text x="${x(p)}" y="${bottom+27}" text-anchor="middle">${p.age}歳</text>`:''}`).join('')}</g>
+   ${forecastArea}
+   <line data-growth-cursor x1="${x(selection)}" x2="${x(selection)}" y1="9" y2="${bottom}" stroke="#d9e7ef" opacity=".55"/>
    <g fill="none" stroke-width="2">${!compact?colors.map((color,i)=>line(actual,p=>p.axes?.[i],color)).join(''):''}
    ${line(actual,p=>p.average,'#ebce8a')}${line(future,p=>p.average,'#ebce8a',true)}</g>
-   ${actual.map(p=>`<circle cx="${x(p)}" cy="${y(p.average)}" r="2" fill="#ebce8a"/>`).join('')}
-  </svg><figcaption><small>${ages.length?ages[0]+'〜'+ages.at(-1)+'歳':minYear+'年から'}
-  ${compact?' · 平均能力':labels.map((name,i)=>` <span style="color:${colors[i]}">${name}</span>`).join('')}</small></figcaption></figure>
-  ${!compact?detail:''}${!compact?(estimate.length?
-   '<p class="muted">破線は観測の傾向に基づく2年先までの推定。'+estimate.map(p=>p.year+'年 '+p.low.toFixed(1)+'〜'+p.high.toFixed(1)).join(' ／ ')+'。期間内の推定最高点 '+esc(evidence.forecast_peak.age==null?evidence.forecast_peak.year+'年':evidence.forecast_peak.age+'歳')+'。期間外の全盛期には予測を広げていません。</p>':
-   '<p class="muted">連続する年次観測が不足しているため、将来の曲線・全盛期は推定できません。</p>'):''}
+   ${points.map(p=>`<circle data-growth-point data-growth-label="${esc(growthReading(p,status(p),labels,compact))}"
+    cx="${x(p)}" cy="${y(p.average)}" r="${p===current?4:2.5}" fill="${estimate.includes(p)?'#1b2832':'#ebce8a'}" stroke="#ebce8a"/>`).join('')}
+  </svg><figcaption><small style="color:#ebce8a">━ 平均能力</small>
+  ${compact?'':labels.map((name,i)=>`<small style="color:${colors[i]}">━ ${name}</small>`).join('')}
+  ${estimate.length?'<small>┄ 推定 · 淡色は推定幅</small>':''}</figcaption></figure>
+  ${!compact?`<label class="growth-controls">確認する年度 <select data-growth-year>${yearOptions}</select></label>`:''}
+  <output class="growth-reading" data-growth-reading aria-live="polite">${esc(growthReading(selection,status(selection),labels,compact))}</output>
+  ${detail}${compact?'':forecast}
   ${pointRows}</section>`;
 }
+function growthReading(point,status,labels,compact){
+ const age=Number.isFinite(point.age)?` · ${point.age}歳`:'';
+ const range=Number.isFinite(point.low)?`（${point.low.toFixed(1)}〜${point.high.toFixed(1)}）`:'';
+ const axes=!compact&&point.axes?point.axes.map((value,i)=>`${labels[i]} ${value.toFixed(1)}`).join(' ／ '):'';
+ return `${point.year}年${age} · ${status} · 平均 ${point.average.toFixed(1)}${range}${axes?' ／ '+axes:''}`;
+}
+function selectGrowthPoint(section,index){
+ const dot=section.querySelectorAll('[data-growth-point]')[index];
+ if(!dot)return;
+ const x=dot.getAttribute('cx'),cursor=section.querySelector('[data-growth-cursor]');
+ cursor.setAttribute('x1',x);
+ cursor.setAttribute('x2',x);
+ const selector=section.querySelector('[data-growth-year]');
+ if(selector)selector.value=index;
+ section.querySelector('[data-growth-reading]').textContent=dot.dataset.growthLabel;
+}
+document.addEventListener('click',event=>{
+ const control=event.target.closest('[data-growth-scale]');
+ if(control){
+  const section=control.closest('.growth-chart');
+  growthScale=growthScale==='zoom'?'fixed':'zoom';
+  section.outerHTML=growthChart(false,Number(section.querySelector('[data-growth-year]').value));
+  document.querySelector('#playerGrowth [data-growth-scale]').focus({preventScroll:true});
+  return;
+ }
+ const plot=event.target.closest('[data-growth-plot]');
+ if(!plot)return;
+ const position=(event.clientX-plot.getBoundingClientRect().left)*plot.viewBox.baseVal.width/plot.getBoundingClientRect().width;
+ const dots=Array.from(plot.querySelectorAll('[data-growth-point]'));
+ const hit=dots.reduce((nearest,dot,i)=>Math.abs(+dot.getAttribute('cx')-position)<=Math.abs(+dots[nearest].getAttribute('cx')-position)?i:nearest,0);
+ selectGrowthPoint(plot.closest('.growth-chart'),hit);
+});
+document.addEventListener('change',event=>{
+ if(event.target.matches('[data-growth-year]'))selectGrowthPoint(event.target.closest('.growth-chart'),Number(event.target.value));
+});
 function growthPanel(){
  const growth=state.career_info?.growth;
  if(!growth)return '';
@@ -480,10 +620,17 @@ function earningsPanel(earnings,brief=false){
 function unsignedPanel(){
  if(state.player.league!=='unsigned')return '';
  const plan=state.independent_plan;
- const options=[['maintain','能力維持'],['research','技術研究'],['rehab','回復優先']];
- return '<section id="unsignedCareer"><h2>無所属で現役続行</h2><p>球団に所属していない間は試合、球団練習、年俸の対象外です。既存の契約保証は支払われます。</p><p>シーズンを進めると次のオフシーズンに再交渉します。契約は空き枠や評価で決まります。</p>'+
-  (state.offseason?'':'<h3>復帰に向けた準備</h3><p>毎週いずれか1つ。能力維持は加齢による低下を抑え、技術研究は健康時のみ、回復優先は療養期間に効果があります。</p>'+
-   options.map(([key,label])=>btn(label+(plan===key?'（選択中）':''),{op:'independent_plan',plan:key},plan===key)).join(''))+'</section>';
+ const labels={maintain:'能力維持',research:'技術研究',rehab:'回復優先',...trainingLabels};
+ const options=state.independent_plans||['maintain','research','rehab'];
+ const sessions=Object.entries(state.independent_sessions||{}).filter(([,n])=>n>0);
+ const progress=sessions.length?'<p>今季の実施 '+sessions.map(([key,n])=>esc(labels[key]||key)+' '+n+'回').join(' ／ ')+'</p>':'';
+ const spell=state.unsigned_spell;
+ const since=spell?'<p>'+esc(spell.unsigned_since)+'年から無所属 · 最後の公式戦 '+(spell.last_played_year?esc(spell.last_played_year)+'年':'記録なし')+'</p>':'';
+ const depth=state.practice_depth?' 重点練習では基礎・身体能力を伸ばせます。球団設備がないため練習量が限られ、能力維持や研究とは同じ週に行えません。':'';
+
+ return '<section id="unsignedCareer"><h2>無所属で現役続行</h2><p>球団に所属していない間は試合、球団練習、年俸の対象外です。既存の契約保証は支払われます。</p><p>シーズンを進めると次のオフシーズンに再交渉します。契約は空き枠や評価で決まります。</p>'+since+
+  (state.offseason?'':'<h3>復帰に向けた準備</h3><p>毎週いずれか1つ。能力維持は加齢による低下を抑え、技術研究は健康時のみ、回復優先は療養期間に効果があります。'+depth+'</p>'+
+   options.map(key=>btn((labels[key]||key)+(plan===key?'（選択中）':''),{op:'independent_plan',plan:key},plan===key)).join('')+progress+practiceIntensityPanel())+'</section>';
 }
 function retirementPanel(){
  const p=state.player;
@@ -584,14 +731,15 @@ function traitPanel(a){
  return '<h3>選手特性</h3><dl class="trait-grid">'+rows.map(([label,value])=>
   `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')+'</dl>';
 }
-const eventLabels={independent_season:'無所属期間の復帰準備',market_continue:'無所属で現役続行',market_return:'契約を獲得し球界復帰',form_rebuild:'打撃フォーム改造',power_breakout:'長打力の開花',discipline_reform:'選球眼の改善',contact_revolution:'打撃技術の革新',launch_angle:'打球角度の改善',pitch_development:'変化球の開発',velocity_reform:'球威の向上',control_reform:'制球力の改善',pitch_form:'投球フォーム改造',sequencing:'配球術の習得',speed_reform:'走力の向上',strength_reform:'筋力強化',mobility:'柔軟性の改善',stamina_reform:'持久力の向上',fielding_breakout:'守備技術の開花',throwing_reform:'送球技術の改善',catcher_training:'捕手技術の習得',rehab:'リハビリ',slump_recovery:'不振からの復調',coach_encounter:'指導者との出会い',rivalry:'ライバルとの競争',yips:'イップス',form_collapse:'フォームの崩れ',chronic_injury:'慢性的な故障',motivation_loss:'意欲の低下',training_focus:'重点育成',conversion_training:'コンバート練習',transfer:'移籍',release:'戦力外通告',rookie:'プロ入り',voluntary_retire:'現役引退',no_offer_retire:'契約先がなく引退'};
+const eventLabels={independent_season:'無所属期間の復帰準備',market_continue:'無所属で現役続行',market_return:'再契約が成立',form_rebuild:'打撃フォーム改造',power_breakout:'長打力の開花',discipline_reform:'選球眼の改善',contact_revolution:'打撃技術の革新',launch_angle:'打球角度の改善',pitch_development:'変化球の開発',velocity_reform:'球威の向上',control_reform:'制球力の改善',pitch_form:'投球フォーム改造',sequencing:'配球術の習得',speed_reform:'走力の向上',strength_reform:'筋力強化',mobility:'柔軟性の改善',stamina_reform:'持久力の向上',fielding_breakout:'守備技術の開花',throwing_reform:'送球技術の改善',catcher_training:'捕手技術の習得',rehab:'リハビリ',slump_recovery:'不振からの復調',coach_encounter:'指導者との出会い',rivalry:'ライバルとの競争',yips:'イップス',form_collapse:'フォームの崩れ',chronic_injury:'慢性的な故障',motivation_loss:'意欲の低下',training_focus:'重点育成',conversion_training:'コンバート練習',transfer:'移籍',release:'戦力外通告',rookie:'プロ入り',voluntary_retire:'現役引退',no_offer_retire:'契約先がなく引退'};
 function eventText(e){
+ if(e.event.startsWith('match_')&&e.label)return e.label+' · '+leagueName(e.league)+' 第'+e.day+'日';
  if(e.event==='goal_completed')return '目標達成 · '+e.label+' '+e.target;
  if(e.event==='first_team_trial_end')return '一軍起用トライアル終了 · '+trialUsage(e)+
   ({promotion:' · 通常の編成で昇格',transfer:' · 移籍で終了',window:' · 期限終了'}[e.reason]||'');
  if(e.event==='first_team_debut_insight')return '一軍初出場で得た気づき';
  if(e.event==='first_team_mentor_end')return e.name+(e.breakthrough?'との合同練習で大きな手応え':'との合同練習終了')+' · 基礎能力の伸び '+Number(e.gain).toFixed(2)+(e.techniques.length?' · '+e.techniques.map(t=>t.name).join('、'):'');
- if(e.event==='independent_season')return '復帰準備 · 維持 '+e.sessions.maintain+'回／研究 '+e.sessions.research+'回／回復 '+e.sessions.rehab+'回';
+ if(e.event==='independent_season')return '復帰準備 · '+Object.entries(e.sessions).filter(([,n])=>n>0).map(([key,n])=>({maintain:'維持',research:'研究',rehab:'回復'}[key]||trainingLabels[key]||key)+' '+n+'回').join('／');
 
  if(contractLabels[e.event])return contractLabels[e.event]+' · '+contractTerms(e.contract);
  if(e.event==='roster_move'){
@@ -651,7 +799,7 @@ function careerTimeline(p){
   if(initial)add(String(initial.start),'初年度契約 · '+contractTerms(initial));
   const played=Object.entries(p.records||{}).filter(([,row])=>row.G>0);
   const playedSeasons=new Set(played.map(([key])=>Number(key.split(':')[0])));
-  for(const mark of state.milestones||[])add(String(mark.year),'節目 · '+mark.label);
+  for(const mark of state.milestones||[])if(!mark.event)add(String(mark.year),'節目 · '+mark.label);
   const entry=(state.events||[]).find(e=>e.event==='rookie');
   const retirement=(state.events||[]).findLast(e=>e.event==='voluntary_retire'||e.event==='no_offer_retire');
   if(entry&&Number.isInteger(entry.year)){
@@ -692,7 +840,7 @@ function museumMoments(player){
   moments.map(entry=>{
    const e=entry.event;
    const notice=contractLabels[e.event]?{title:contractLabels[e.event],details:[contractTerms(e.contract)]}:noticeDetails(entry,player.role);
-   return '<h4'+(notice.rare?' class="rare-notice"':'')+'>'+esc(notice.title)+'</h4>'+
+   return '<h4'+(notice.rare?' class="rare-notice"':'')+'>'+esc(e.event==='rookie'?'プロ入り':notice.title)+'</h4>'+
     notice.details.map(detail=>'<p class="muted">'+esc(detail)+'</p>').join('');
   }).join('')+'</details>';
 }
@@ -803,7 +951,12 @@ async function renderMuseum(){
  }catch(e){if(tab==='MUSEUM'&&token===museumToken)c.innerHTML+='<section>'+esc(e.message)+'<button id="museumRetry">再取得</button></section>';if($('museumRetry'))$('museumRetry').onclick=()=>{museum=null;renderMuseum()}}
 }
 const worldModes={summary:'順位表',roster:'選手名鑑',leaders:'ランキング',archive:'過去・引退記録',market:'契約・移籍'};
-const worldMetricLabels={AVG:'打率',HR:'本塁打',H:'安打',ERA:'防御率',RA9:'失点率',K:'奪三振',W:'勝利',SV:'セーブ'};
+const worldMetricLabels={AVG:'打率',OBP:'出塁率',OPS:'OPS',HR:'本塁打',H:'安打',RBI:'打点',SB:'盗塁',
+ ERA:'防御率',RA9:'失点率',K:'奪三振',W:'勝利',SV:'セーブ',HLD:'ホールド',HP:'ホールドポイント'};
+const worldRatioMetrics=['AVG','OBP','OPS','ERA','RA9'];
+const worldPitchingMetrics=['ERA','RA9','K','W','SV','HLD','HP'];
+const worldMetricValue=(metric,value)=>worldRatioMetrics.includes(metric)||metric==='WAR'?
+ value.toFixed(['AVG','OBP','OPS'].includes(metric)?3:2):String(value);
 let worldMetric='AVG',worldQualified=true;
 const worldOption=(value,label,selected)=>`<option value="${esc(value)}" ${String(value)===String(selected)?'selected':''}>${esc(label)}</option>`;
 const worldClubLabel=club=>'球団 '+(Number(club)+1);
@@ -831,17 +984,22 @@ function renderWorld(){
   if(p){
    const totals=Object.entries(p.career_totals).map(([tier,total])=>'<p>'+esc(leagueName(tier))+'通算 '+stats(total,p.role).map(x=>esc(x.join(' '))).join(' ／ ')+'</p>').join('');
    const rows=Object.entries(p.records).map(([key,row])=>'<tr>'+worldTd(recordLabel(key))+stats(row,p.role).map(x=>worldTd(x[1])).join('')+'</tr>').join('');
+   const trend=world.trend?.map(row=>'<tr>'+worldTd(row.year)+worldTd(worldMetricValue(world.metric,row.value))+
+    worldTd(row.final?(row.qualified?'確定':'規定未到達'):(row.qualified?'途中':'途中・規定未到達'))+'</tr>').join('');
    body=`<button id="worldBack">一覧へ戻る</button><h3>${esc(p.name)}</h3><p>${esc(p.age)}歳 · 現在 ${esc(leagueName(p.league))}
      ${p.league==='unsigned'?'':' · '+worldClubLabel(p.club)}</p>${p.contract?'<p>現在の契約 '+esc(contractTerms(p.contract))+'</p>':''}
      <details><summary>現在の能力</summary>${abilityPanel(p)}</details>
-     <h3>${year}年の成績</h3>${rows?worldTable(['区分',...stats({},p.role).map(x=>x[0])],rows):'<p>この年の出場記録はありません。</p>'}${totals?'<h3>通算成績</h3>'+totals:''}`;
+     <h3>${year}年の成績</h3>${rows?worldTable(['区分',...stats({},p.role).map(x=>x[0])],rows):'<p>この年の出場記録はありません。</p>'}
+     ${world.metric?'<h3>'+esc(leagueName(worldTier)+'の'+worldMetricLabels[world.metric]+'の推移')+'</h3>'+
+      (trend?worldTable(['年度','成績','状態'],trend):'<p>選択年までの5年間に、この指標の記録がありません。</p>'):''}
+     ${totals?'<h3>通算成績</h3>'+totals:''}`;
   }
  }else if(world&&worldType==='summary'){
   const labels={current:'シーズン途中',final:'確定',unavailable:'順位の記録なし'};
   body=`<h3>${year}年 ${esc(leagueName(worldTier))} · ${labels[world.standings.status]}</h3>`;
   if(world.standings.rows.length){
-   body+=worldTable(['球団','勝','敗','分','勝率','差','残り'],world.standings.rows.map(r=>
-    '<tr class="'+(year===state.year&&r.club===state.player.club&&state.player.league!=='unsigned'?'world-own':'')+'"><td>'+
+   body+=worldTable(['順','球団','勝','敗','分','勝率','差','残り'],world.standings.rows.map(r=>
+    '<tr class="'+(year===state.year&&r.club===state.player.club&&['first','farm'].includes(state.player.league)?'world-own':'')+'">'+worldTd(r.rank)+'<td>'+
     (year===state.year?'<button data-world-club="'+r.club+'">'+worldClubLabel(r.club)+'</button>':worldClubLabel(r.club))+'</td>'+
     [r.W,r.L,r.T,r.percentage?.toFixed(3),r.behind,r.remaining].map(worldTd).join('')+'</tr>').join(''));
   }else body+='<p>開幕前、またはこの年度・階層の順位が保存されていません。</p>';
@@ -849,11 +1007,11 @@ function renderWorld(){
    '<li>'+esc(key)+' '+esc(value.value)+' · '+value.ids.map(id=>worldRowLink({id,name:world.title_names[id]||'選手 '+id})).join(' ')+'</li>').join('');
   if(titles)body+='<details><summary>確定タイトル</summary><ul>'+titles+'</ul></details>';
  }else if(world&&worldType==='leaders'){
-  const rows=world.rows.map((p,i)=>'<tr>'+worldTd(p.rank)+'<td>'+worldRowLink(p)+'</td>'+
-   worldTd(['AVG','ERA','RA9'].includes(worldMetric)?p.value.toFixed(worldMetric==='AVG'?3:2):p.value)+worldTd(p.workload)+'</tr>').join('');
+  const rows=world.rows.map(p=>'<tr class="'+(p.id===state.player.id?'world-own':'')+'">'+worldTd(p.rank)+'<td>'+worldRowLink(p)+'</td>'+
+   worldTd(worldMetricValue(worldMetric,p.value))+worldTd(p.workload)+'</tr>').join('');
   body='<h3>'+esc(worldMetricLabels[worldMetric])+'</h3>'+
-   (['AVG','ERA','RA9'].includes(worldMetric)&&worldQualified?'<p>規定 '+world.qualification_days+'試合相当 · 打席3.1／試合または投球回1／試合</p>':'')+
-   (rows?worldTable(['順','選手','記録',['ERA','RA9','K','W','SV'].includes(worldMetric)?'アウト':'打席'],rows):'<p>条件に該当する成績がありません。</p>');
+   (worldRatioMetrics.includes(worldMetric)&&worldQualified?'<p>規定 '+world.qualification_days+'試合相当 · 打席3.1／試合または投球回1／試合</p>':'')+
+   (rows?worldTable(['順','選手','記録',worldPitchingMetrics.includes(worldMetric)?'アウト':'打席'],rows):'<p>条件に該当する成績がありません。</p>');
  }else if(world&&worldType==='market'){
   const rows=world.rows.map(p=>'<tr><td>'+worldRowLink(p)+'</td>'+worldTd(worldClubLabel(p.club))+worldTd(contractTerms(p.contract))+'</tr>').join('');
   const history=world.movements.map(p=>'<li>'+worldRowLink(p)+' '+esc(eventLabels[p.kind]||p.kind)+(p.club==null?'':' · '+worldClubLabel(p.club))+'</li>').join('');
@@ -928,9 +1086,18 @@ document.addEventListener('change',e=>{
  worldStart=0;loadWorld();
 });
 document.addEventListener('click',e=>{
- if(tab!=='WORLD'||busy)return;
+ if(busy)return;
  const b=e.target.closest('button');
  if(!b)return;
+ if(tab==='HOME'&&b.dataset.homeWorld&&state.team_competition){
+  const kind=b.dataset.homeWorld;
+  worldType=kind==='summary'?'summary':'leaders';
+  if(kind!=='summary'){worldMetric=kind;worldQualified=true;}
+  worldYear=state.year;worldTier=state.team_competition.tier;worldStart=0;worldPlayer=null;worldData=null;
+  navigate('WORLD');
+  return;
+ }
+ if(tab!=='WORLD')return;
  if(b.dataset.worldMode){
   worldType=b.dataset.worldMode;worldPlayer=null;worldStart=0;
   if(worldTier==='unsigned'&&worldType!=='roster')worldTier='first';
@@ -960,19 +1127,27 @@ function noticeDetails(notice,role=state.player.role){
    details:[`${careerDayLabel(e.day)} · ${cause}`,technologyEffects(t,role),...(t.legendary?['選手情報・博物館に取得履歴を記録']:[])]
   };
  }
+ if(e.event.startsWith('match_')&&e.label)return {title:e.label,level:'major',details:[e.year+'年 · '+leagueName(e.league)+' 第'+e.day+'日']};
  if(e.event==='first_team_debut_insight')return {title:eventText(e),rare:false,details:[e.year+'年 · 適応力が向上しました。']};
  if(e.event==='first_team_trial_end'||e.event==='first_team_mentor_end'||e.event==='roster_move')return {title:eventText(e),rare:false,details:[e.year+'年']};
  if(e.event==='rookie'){
   const predicates={exceptional_aptitude:'規格外の才能',ultra_late_development:'超晩成',golden_durability:'黄金の身体',early_and_fragile:'早熟かつガラスの身体',strong_arm_low_contact:'強肩でコンタクトが低い',high_stamina_low_control:'持久力が高く制球が低い'};
   const evidence=(e.rarity_evidence||[]).map(row=>`${predicates[row.predicate]||row.predicate}：参考監査で ${row.count} / ${row.sample} 人（12球団・50世界の初期入団選手）`);
   const tags=Object.values(e.traits||{}).filter(key=>['exceptional','ageless','golden','ultra_early','ultra_late'].includes(key));
-  return {title:'プロ入り',rare:false,details:[
-   [`${e.year}年`,`球団 ${e.club+1}`,leagueName(e.league),e.route,e.age==null?'':`${e.age}歳`].filter(Boolean).join(' · '),
+  const labels=role==='B'?['コンタクト','長打力','選球眼']:['奪三振力','球質','コントロール'];
+  const skills=e.entry_skill;
+  const weapon=Array.isArray(skills)&&skills.length===3?labels[skills.indexOf(Math.max(...skills))]:null;
+  return {title:'入団おめでとうございます',level:'major',details:[
+   [e.entry_name,`球団 ${e.club+1}`,leagueName(e.league)].filter(Boolean).join(' · '),
+   [`${e.year}年`,e.route,e.age==null?'':`${e.age}歳`].filter(Boolean).join(' · '),
+   ...(weapon?[`入団時の武器：${weapon}`]:[]),
    ...tags.map(key=>`入団時の特性：${traitLabels[key]}`),...evidence
   ]};
  }
+ if(e.event==='market_return')return {title:'再契約',level:'major',details:[`${e.year}年 · 球団 ${e.club+1} · ${leagueName(e.league)}`,'新たな所属先が決まりました。']};
+ if(e.event==='market_continue')return {title:'無所属で現役続行',level:'major',details:[`${e.year}年 · 次のオフシーズンに再交渉`]};
  if(e.event==='voluntary_retire'||e.event==='no_offer_retire'){
-  return {title:'現役引退',rare:false,details:[
+  return {title:'現役引退',level:'major',details:[
    `${e.year}年 · ${e.event==='voluntary_retire'?'自主引退':'契約先が見つからず引退'}`
   ]};
  }
@@ -1035,6 +1210,7 @@ function showNotifications(){
   const heading=document.createElement('h3');
   heading.textContent=notice.title;
   if(notice.rare)heading.className='rare-notice';
+  else if(notice.level==='major')heading.className='major-notice';
   dialog.append(heading);
   for(const line of notice.details){
    const p=document.createElement('p');
@@ -1143,26 +1319,32 @@ async function openDraft(role){
  if(!draft||draft.role!==role)draft={role,seed:crypto.getRandomValues(new Uint32Array(1))[0],remaining:2};
  const persist=()=>localStorage.setItem('dbe-draft-v1:'+role,JSON.stringify(draft));
  const experiments=new URLSearchParams(location.search).get('experiments')==='1';
- const rules={economy:2,pitch:0,model:0};
+ const rules={economy:2,pitch:0,model:0,depth:0,experience:0};
  const draw=async()=>{
   busy=true;dialog.innerHTML='<h2>運命のドラフト</h2><p>候補選手を探索中…</p>';
   try{
    persist();const rows=await request({op:'draft_preview',seed:draft.seed,role:draft.role,update6_model:rules.model});
    const names=draft.role==='B'?['コンタクト','長打力','選球眼']:['奪三振力','球質','コントロール'];
-   dialog.innerHTML='<h2>運命のドラフト</h2><p>候補から一人を選択してください。</p>'+rows.map(p=>'<section><h3>'+esc(p.name)+'</h3><p>'+esc(p.age)+'歳 / '+esc(p.route)+'</p><p>'+esc(names[p.skill.indexOf(Math.max(...p.skill))])+'が武器</p><button data-pick="'+p.id+'">この選手を選ぶ</button></section>').join('')+'<p><label><input id="institutionalEconomy" type="checkbox"> NPB参照の契約制度を試す（実験版）</label></p>'+(experiments?'<p><label><input id="pitchExperiment" type="checkbox"> 球速・球種を試す（実験版）</label></p><p><label><input id="update6Model" type="checkbox"> 成長G・競技係数の統合候補で始める</label></p>':'')+'<button id="redraw" '+(draft.remaining===0?'disabled':'')+'>引き直す（残り'+draft.remaining+'回）</button><button id="draftCancel">キャンセル</button>';
+   dialog.innerHTML='<h2>運命のドラフト</h2><p>候補から一人を選択してください。</p>'+rows.map(p=>'<section><h3>'+esc(p.name)+'</h3><p>'+esc(p.age)+'歳 / '+esc(p.route)+'</p><p>'+esc(names[p.skill.indexOf(Math.max(...p.skill))])+'が武器</p><button data-pick="'+p.id+'">この選手を選ぶ</button></section>').join('')+'<p><label><input id="institutionalEconomy" type="checkbox"> NPB参照の契約制度を試す（実験版）</label></p>'+(experiments?'<p><label><input id="pitchExperiment" type="checkbox"> 球速・球種を試す（実験版）</label></p><p><label><input id="update6Model" type="checkbox"> 成長G・競技係数の統合候補で始める</label></p><p><label><input id="practiceDepth" type="checkbox"> 練習強度・無所属育成を試す（成長Gが必要）</label></p><p><label><input id="experienceFocus" type="checkbox"> 実戦を重点育成に活かす（実験版）</label></p>':'')+'<button id="redraw" '+(draft.remaining===0?'disabled':'')+'>引き直す（残り'+draft.remaining+'回）</button><button id="draftCancel">キャンセル</button>';
    const economy=dialog.querySelector('#institutionalEconomy');
    economy.checked=rules.economy===3;
    economy.onchange=()=>{rules.economy=economy.checked?3:2};
    if(experiments){
-    const pitch=dialog.querySelector('#pitchExperiment'),model=dialog.querySelector('#update6Model');
+    const pitch=dialog.querySelector('#pitchExperiment'),model=dialog.querySelector('#update6Model'),depth=dialog.querySelector('#practiceDepth'),experience=dialog.querySelector('#experienceFocus');
     pitch.checked=rules.pitch===1;
     model.checked=rules.model===1;
     pitch.onchange=()=>{rules.pitch=pitch.checked?1:0};
-    model.onchange=()=>{rules.model=model.checked?1:0;draw()};
+    depth.checked=rules.depth===1;
+    depth.disabled=!rules.model;
+    experience.checked=rules.experience===1;
+    experience.disabled=!rules.depth;
+    experience.onchange=()=>{rules.experience=experience.checked?1:0};
+    depth.onchange=()=>{rules.depth=depth.checked?1:0;if(!rules.depth)rules.experience=0;experience.checked=rules.experience===1;experience.disabled=!rules.depth};
+    model.onchange=()=>{rules.model=model.checked?1:0;if(!rules.model){rules.depth=0;rules.experience=0}draw()};
    }
    dialog.querySelector('#draftCancel').onclick=()=>dialog.close();
    dialog.querySelector('#redraw').onclick=()=>{if(busy||draft.remaining<=0)return;draft.remaining--;draft.seed=crypto.getRandomValues(new Uint32Array(1))[0];draw()};
-   for(const b of dialog.querySelectorAll('[data-pick]'))b.onclick=async()=>{if(busy)return;if(state.ready&&!confirm('現在のオートセーブを置き換えますか？'))return;dialog.close();tab='HOME';await act({op:'new',seed:draft.seed,role:draft.role,candidate:Number(b.dataset.pick),confirm:true,economy_policy:rules.economy,pitch_experiment:rules.pitch,update6_model:rules.model});if(state.ready&&state.player.id===Number(b.dataset.pick))localStorage.removeItem('dbe-draft-v1:'+role)};
+   for(const b of dialog.querySelectorAll('[data-pick]'))b.onclick=async()=>{if(busy)return;if(state.ready&&!confirm('現在のオートセーブを置き換えますか？'))return;dialog.close();tab='HOME';await act({op:'new',seed:draft.seed,role:draft.role,candidate:Number(b.dataset.pick),confirm:true,economy_policy:rules.economy,pitch_experiment:rules.pitch,update6_model:rules.model,development_depth:rules.depth,experience_focus:rules.experience});if(state.ready&&state.player.id===Number(b.dataset.pick))localStorage.removeItem('dbe-draft-v1:'+role)};
   }catch(e){dialog.textContent='候補取得失敗：'+e.message;const b=document.createElement('button');b.textContent='閉じる';b.onclick=()=>dialog.close();dialog.append(b)}finally{busy=false}
  };
  document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();await draw();
